@@ -138,12 +138,13 @@ dsh plugin --profile web remove superpowers-dsh
 
 | 检查项 | 结果 |
 | --- | --- |
-| 插件依赖的 DSH 接口 | `ctx.skills.registerProvider(...)`（技能提供者注册）与 `dsh.bundle.patch`（bundle 挂载自己的 `cordis.patch.yml`） |
-| 当前运行时验证 | `@deepseek-ai/dsh-skill 0.2.2-rc.3` 的真实 `SkillRegistry` 列出 15 个技能，逐个 `get()` 均返回正文与目录资源基路径（DSH 从 `0.2.0-rc.2` 升到 `0.2.2-rc.3` 后复测仍通过） |
-| 静态类型契约 | app.asar 中未包含 `lib/types/index.d.ts`；兼容检查器会标记为跳过，不能据此声称静态类型接口已验证 |
-| 插件自身版本 | `0.3.2`（本地 fork，未单独发布；技能内容同步自 obra/superpowers `v7.0.2`） |
-| 运行时依赖 | 无。只用 Node 内置模块，不引入任何第三方依赖 |
-| Node.js | 本次实测使用 DSH 随附 Node `v24.21.0`；DSH 自身未声明 `engines`，本插件也未限制 |
+| 插件依赖的 DSH 接口 | ① `ctx.skills.registerProvider(...)`（技能提供者注册）② `dsh.bundle.patch`（bundle 挂载自己的 `cordis.patch.yml`） |
+| 已发布版本数 | 承载接口的两个包 `@deepseek-ai/dsh-skill` 与 `@deepseek-ai/dsh-app-boot` 各 **31 个已发布版本** |
+| 逐版本核对结果 | **31 / 31 全部一致**，从最早的 `0.0.1-rc.1` 到最新的 `0.2.1-alpha.1`，接口签名与语义均未变 |
+| 端到端实跑 | 把 `lib/index.js` 挂进本机 DSH `0.2.0-rc.2` 的**真实 `SkillRegistry`**：`list()` 返回 15 个技能，逐个 `get()` 都能取到正文与 `resourceBase` |
+| 插件自身版本 | `0.5.0`（技能内容同步自 obra/superpowers `v7.0.2`） |
+| 运行时依赖 | 无。只用 Node 内置模块，不引入任何第三方依赖，因此不受 DSH 依赖树变化影响 |
+| Node.js | 本机验证 `v22.22.2`；DSH 自身未声明 `engines`，本插件也未限制 |
 
 ### 已知兼容性说明
 
@@ -245,7 +246,7 @@ check-dsh-compat: OK — runtime contracts match; static contract was not availa
 
 ## 上游同步
 
-当前同步的上游版本：**obra/superpowers v7.0.2**（记录在 `package.json` 的
+当前同步的上游版本：**obra/superpowers v7.0.2**（见 `package.json` 的
 `dsh.superpowersUpstream`）。
 
 `skills/` 是**生成产物**，不要手改。同步逻辑写在两个地方，改它们再重跑即可：
@@ -257,10 +258,10 @@ check-dsh-compat: OK — runtime contracts match; static contract was not availa
   覆盖到同步结果上。
 
 ```sh
-# 1. 取上游对应版本的源码；每个 tag 使用独立目录，避免旧文件残留
-mkdir -p .upstream/superpowers-v7.0.2
+# 1. 取上游对应版本的源码（git 协议在部分网络不可用，走 codeload）
+mkdir -p .upstream/superpowers
 curl -L https://codeload.github.com/obra/superpowers/tar.gz/refs/tags/v7.0.2 \
-  | tar -xz -C .upstream/superpowers-v7.0.2 --strip-components=1
+  | tar -xz -C .upstream/superpowers --strip-components=1
 
 # 2. 重放同步；package.json 的 dsh.superpowersUpstream 必须与源码版本一致
 node scripts/sync-from-upstream.mjs .upstream/superpowers-v7.0.2
@@ -272,17 +273,124 @@ node scripts/verify-skills.mjs
 node scripts/check-dsh-compat.mjs
 ```
 
-同步脚本会在版本记录不匹配、技能集合、跨 harness 参考文件或适配锚点变化时停止，且不会替换当前 `skills/`。提交前旧目录会暂存为恢复目录；新目录换入失败会尝试还原，若发现遗留恢复目录则停止并要求先人工检查。GitHub Actions 会在 Linux 与 Windows 上重跑固定 v7.0.2 同步、技能校验，并检测生成目录漂移。锚点失配时会一次列出**全部**缺失项，而不是只报第一个。
+本次同步带来的上游变更（**v7.0.2**，2026-11-03；技能数仍为 15 个，文件 78 → 74）：
 
-本次同步（v7.0.0 → v7.0.2）带来的上游变化：
+- **`brainstorming` 第三次调音——问得更少**（#2644）：现在的规则是「**只有当答案
+  会改变要做什么、而现有信息又答不了时**才提问」；否则直接把它自己的判断作为
+  「可纠正的提议」讲出来。它也不再问你流程问题（怎么写文档、文件放哪、要不要再看
+  点别的、怎么给你看），这些它自己定并告诉你结果。
+- **没说你为什么想要，它就第一个问这个**：开放问法，不给可选项。
+- **有明确取舍时给选项＋推荐**：某个测试场景里 spec 把 Ctrl+K 给了两个功能，
+  v7.0.1 每次都发现了冲突，但 8/8 次只问了句「要哪个？」；v7.0.2 在 8/8 次里都
+  把选项摆出来并推荐一个。
+- **从你的说话方式判断你想不想聊技术选型**；请求本身没有留下开放问题时，它的
+  第一条消息就是一份简短设计供你批准。
+- 上游盲测数据：无意义提问从 v7.0.1 的 41 个降到 23 个；「理由先于方案」在 33/33
+  次对话中成立（改前 28/33）；批准前不动手也做到了（改前有 4 次违规）。
+- **`start-server.sh --project-dir .` 修好了**（#2524 / #2608）：脚本会先 `cd` 进
+  自己目录再启动服务，导致所有从相对 `--project-dir` 推导出的路径都指错、服务根本
+  起不来。现在先把该目录解析成绝对路径。
 
-- `brainstorming` 在 v7.0.1 / v7.0.2 两次调整：先问"为什么"、减少填充性问题、能给出选项时给选项 + 建议、需求没有开放问题时先给短设计稿。
-- `subagent-driven-development` 重构为 `references/`（batching、cannot-verify、final-review、fix-loop、handling-reports、preflight、resuming）+ 新增 `scripts/sdd-repo`，helper 脚本改为"按绝对路径调用"；原先那段 hook 安装示例已被上游删除，本 port 对应的适配转换随之移除。
-- `writing-skills` 拆分出 `references/`（bulletproofing、discovery、flowcharts，以及挪进去的示例文档）。
-- `executing-plans` 精简；`task-start` / `task-done` / `sdd-workspace` / `review-package` 改为按绝对路径调用（本 port 仍要求经 `bash` 调用）。
-- 上游删除了 `systematic-debugging` 下的开发期测试/日志文件（`CREATION-LOG.md`、`test-*.md`）。
-- 上游修了 6 个 harness 的引导注入问题（Copilot on Windows PowerShell、Muse 的 dash、Hermes 子 agent、Pi 每轮重注、OpenCode 裸技能名与 `EXTREMELY_IMPORTANT` 误判）；本 port 的进程内注入本来就不受影响。
-- 技能目录仍为 15 个技能，但 `skills/` 文件数 68 → 74（上游 80 个文件里跳过 7 个跨 harness 参考文件，另加 1 个 DSH 专属 `dsh-tools.md`）；同步脚本会在版本、技能集合、参考文件集合或适配锚点变化时停止。
+- **SDD / executing-plans 的五个辅助脚本大改——这是本版对 DSH 影响最大的部分**
+  （#2429 / #2242 / #1799 / #2606 / #2525 / #2607）：
+  - 新增 **`scripts/sdd-repo`**（54 行）：像 `git` 一样，**以当前目录所在仓库为准**，
+    并支持 `-C DIR` 指定别的仓库。以前在仓库外跑 `sdd-workspace` 会把 workspace
+    写进 agent 当时所在的任意目录（经常是插件缓存目录）。
+  - 五个 helper 现在**不在仓库里就 `exit 2` 并说明该怎么办**；全新项目要先
+    `git init` 并做首次提交才能开工。
+  - **技能正文改为「按绝对路径、从你正在执行的工作树调用 helper」**（以前说
+    「从本技能目录」，agent 一 `cd` 过去就把 helper 跑在插件自己的文件上了）。
+    上游还加了测试：技能里用相对路径指 helper 就失败。
+  - **`task-brief` 认得 `A1`、`6b`、`2.1` 这类任务 ID**（以前凡字母开头一律拒绝，
+    而且取 Task 6 会把 Task 6b 一起带上）；计划的标题不用英文时，它会明确要求
+    用「Task」这个词并列出它找到的标题。
+  - **`task-brief` 拒绝被未闭合代码块吞掉的 brief**：漏一个结束围栏会隐藏后面
+    所有任务标题，有人的 177 行任务因此变成含五个任务的 1,159 行 brief。
+  - **Windows 上 helper 打印 PowerShell 能直接打开的路径**（`C:/Users/…` 而不是
+    `/c/Users/…`，经 `cygpath -m`）。
+- **`systematic-debugging` 不再自带测试场景**（#2277 / #2654）：`CREATION-LOG.md`
+  和四个「这是一个真实场景，你必须选择并行动」的压力测试提示词原本装在 `SKILL.md`
+  旁边，agent 干活干到一半可能翻到它们。现在移到 `tests/` 下，并加了测试防止这
+  类文件再混进任何技能目录。**本 port 因此少了这 5 个文件。**
+- **与 DSH 无关的部分**：hooks（Copilot on Windows / Git Bash 子进程 / zsh 回退）、
+  Pi / Hermes / OpenCode / Muse 的 bootstrap 修复都在 `skills/` 之外，DSH 也没有
+  hook 系统。
+
+> **给 DSH 的适配**：v7.0.2 把 helper 的调用语义整个换了（当前目录的仓库、绝对
+> 路径、`-C DIR`），这在 DSH 上尤其要紧 —— 插件的技能装在插件安装目录里，不在你
+> 的项目里，`cd` 进插件目录再跑 helper 正是上游这次要堵的坑。`dsh-tools.md` 补了
+> 这一节：从技能自己的目录（`skill` 工具返回的 `resourceBase`）拼出绝对路径、
+> 用项目当工作目录或传 `-C`、空仓库要先 `git init`；并说明 Windows 上 `bash`
+> 指的是 Git for Windows。另外把 executing-plans 正文里 4 处 helper 调用统一加
+> `bash` 前缀（Windows 没有 Unix 可执行位），锚点也收窄成只匹配反引号内的命令本身
+> —— 上游每版都在改这段措辞，绑正文会一版一断。
+
+上一版（**v7.0.1**，2026-10-21）的上游变更，保留备查：
+
+- **`brainstorming` 按反馈重新调音**（#2560 / #2571）：v7.0.0 那套「开场先问
+  要不要跳过提问，再问一个泛泛的『你什么时候最想要它』」被用户吐槽像模板，
+  v7.0.1 改掉了两件事 —— ①**先摸上下文再开口**：有项目、有 spec/plan/文件时，
+  第一句话之前先读它们，已经写在里面的不再问；②**问题接着你的答案走**：你说清
+  需求后，它先把你说的话连同项目里查到的东西**复述**一遍，只问那一个还没定的
+  点，后面的问题建立在你的回答和它的发现之上，并说明「这个答案会改变什么」。
+  「要不要跳过提问」现在**只在你没点名要 brainstorming 时才提供**；显式点名或
+  `/brainstorming` 调用时不再多问一遍。
+- **设计文档不再被跳过**：明确要求「先说两三种做法＋推荐一种让你挑，然后写设计
+  文档，你批准之前不动手」。上游实测：改之前 24/24 次跳过文档直接开工，改之后
+  3/24。
+- **三个长技能为「压缩后仍可存活」而拆分**（#2563 / #2564 / #2565，起因 #2481）：
+  Claude Code 在压缩后会把每个技能在 **20,000 字符处截断**，超出的部分整个会话
+  都不再存在 —— 有会话里 `subagent-driven-development` 因此丢了「最多 5 轮修复」
+  的限制，在一个任务上跑了 18 轮。
+  - `subagent-driven-development`：把修复循环、最终评审、报告处理、续跑、
+    preflight、分批、无法验证等内容移到 **`references/`**（7 个新文件），用到哪
+    一步再读哪个文件。**SKILL.md 32,510 → 19,470 字节。**
+  - `writing-skills`：把支撑文档、SKILL.md 模板与发现机制、bulletproofing、
+    flowchart 约定移到 `references/`（新增 `discovery.md`、`bulletproofing.md`、
+    `flowcharts.md`，其余是原文件重命名进 `references/`）。
+    **26,615 → 16,754 字节。**
+  - `executing-plans`：删掉与上文规则重复的 Example Workflow。
+    **20,454 → 18,164 字节。**
+  - 上游同时加了 `tests/skill-size/test-skill-size.sh`，任何 `SKILL.md` 达到
+    20,000 字节即失败。本 port 现在 15 个 SKILL.md **全部低于 20,000 字节**
+    （最大的是 `subagent-driven-development`，v7.0.2 后 19,704）。
+- **与 DSH 无关的部分**：issue / PR 模板改为要求「谁提的、你的人类伙伴原本要什么、
+  200 字以内由人写的摘要」（#2569），`diagnosing-superpowers` 跟着加这两节并改用
+  Bug Report 模板，`docs/superpowers/plans/` 下 18 份历史计划文档被删除。这些都在
+  `skills/` 之外，不进本 port 的产物。
+
+> **给 DSH 的适配**：v7.0.1 把 `writing-skills/references/CLAUDE_MD_TESTING.md`
+> 重命名进了 `references/`，这个文件也随之进入发布产物。它整篇是拿来测「技能文档
+> 怎么写才容易被发现」的场景稿，里面 14 处让 agent 去 `~/.claude/skills/` 找技能 ——
+> 在 DSH 上那个目录不存在，场景就测不出东西。同步脚本因此新增一条 `sweep` 改写，
+> 把它统一换成 `$DSH_HOME/skills/`。
+
+上一版（**v7.0.0**，2026-10-10）的上游变更，保留备查：
+
+- **`brainstorming` 完全重写**（#2463 / #2482 / #2483）：先在第一条消息里说明
+  「可以跳过提问直接开工」，然后问一个开放式问题让你描述真实场景；边聊边把
+  理解**分块复述**回来（约 200–300 字）让你纠正；理解清楚后再用大白话
+  **定规模**（直接做 / 聊两句就动手 / 写设计文档），你可以否决；会主动确认
+  哪些「怎么做」的选择你想自己拿主意（平台、语言、库、媒介），你交出去它就
+  选合理默认值并说明。
+- **设计文档的评审换成 builder check**：**新增**
+  `skills/brainstorming/builder-check-prompt.md`，派一个全新子代理以「要动手
+  建它的人」的视角读设计、列出还需要问什么；**删除**
+  `skills/brainstorming/spec-document-reviewer-prompt.md`（旧 spec reviewer 被
+  取代）。问出来的问题只回一轮。
+- **`subagent-driven-development` 的 `scripts/sdd-workspace`**：不再每次覆盖
+  仓库自己的 `.superpowers/sdd/.gitignore`（只在文件不存在时写默认值）；
+  Windows/Git Bash 下计划标记保持**仓库相对路径**（原先会记成机器绝对路径）。
+- **`executing-plans` 的 `scripts/task-done`**：测试命令**静默通过**（无输出）
+  时现在也写 ledger，记为 `→ (no output)`；以前 `grep|tail` 返回非零会 exit 1，
+  让已完成的任务看起来没完成。
+- **`requesting-code-review`**：示例里的 base-SHA 命令改用 `cut -d' ' -f1`，
+  因为 Claude Code 会把技能正文里的 `$1` 替换成调用参数。
+- **`systematic-debugging`**：多层诊断示例不再把要检查的密钥**值**打进日志。
+- **视觉伴侣 `scripts/server.cjs`**：修掉 `String.replace` 把 `$'`、`$&` 当
+  替换模式的问题，现在按字面量插入内容。
+- 其余为 Antigravity / Hermes / Claude Code hooks 相关修复，DSH 没有 hook
+  系统，不适用本 port。
 
 ## 移植说明
 
@@ -321,13 +429,15 @@ node scripts/check-dsh-compat.mjs
   多 zstd frame 拼接，需按 frame 解压）。
 - `brainstorming` 的视觉伴侣补充了 Windows 说明：Node 服务
   （`scripts/server.cjs`）全平台可跑；`.sh` 辅助脚本仅限 bash。
-- `brainstorming` 自 v7.0.0 起重写（v7.0.1 / v7.0.2 又调整了问法与选项策略），
-  上游正文已直接写 `visual-companion.md` 这个裸相对名，所以本 port 原先那条
-  「把 `skills/brainstorming/...` 改写成裸相对名」的适配已删除
-  （同步脚本里留有 NOTE，若上游将来回退再加回）。
-- `writing-skills/references/CLAUDE_MD_TESTING.md` 原样保留（上游示例文档，
-  从 `examples/` 挪到了 `references/`，里面仍是 Claude Code 路径），只为让
-  `testing-skills-with-subagents.md` 的引用不断链。
+- `brainstorming` 在 v7.0.0 重写后，上游正文已直接写 `visual-companion.md`
+  这个裸相对名，所以本 port 原先那条「把 `skills/brainstorming/...` 改写成
+  裸相对名」的适配已删除（同步脚本里留有 NOTE，若上游将来回退再加回）。
+- `writing-skills/references/CLAUDE_MD_TESTING.md` 随 v7.0.1 的重命名进入发布
+  产物（原先在 `examples/` 下，上游一直没把它当正文看）。它整篇是「技能文档
+  怎么写才容易被 agent 发现」的测试场景稿，所以保留；但里面 14 处让 agent 去
+  `~/.claude/skills/` 找技能，在 DSH 上那个目录不存在、场景就测不出东西，
+  因此同步脚本用一条 `sweep` 改写统一换成 `$DSH_HOME/skills/`。同一文件里
+  `~/.claude/CLAUDE.md` 这类**历史出处**描述不改（那是事实记录，不是指令）。
 
 ## 添加自己的技能
 

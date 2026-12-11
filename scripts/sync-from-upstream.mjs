@@ -151,6 +151,12 @@ const TRANSFORMS = [
       '  must stay in one context. Never fabricate a dispatch.'
     ].join('\n')
   },
+  // Helper invocations are anchored on the backticked command only, never the
+  // prose around it: upstream rewords that prose every release (v7.0.2 turned
+  // "from this skill's directory" into "by its absolute path, from the working
+  // tree you're executing in", which broke a prose-bearing anchor). DSH needs
+  // the `bash` prefix because Windows has no Unix executable bit, and because
+  // package extractors strip it even on POSIX.
   {
     name: 'executing-plans: invoke sdd-workspace through bash',
     file: 'executing-plans/SKILL.md',
@@ -160,21 +166,20 @@ const TRANSFORMS = [
   {
     name: 'executing-plans: invoke task-start through bash',
     file: 'executing-plans/SKILL.md',
-    // v7.0.2 appended " by its absolute path," to this sentence.
-    find: "Run this skill's `scripts/task-start PLAN_FILE N` by its absolute path,",
-    replace: "Run this skill's `bash scripts/task-start PLAN_FILE N` by its absolute path,"
+    find: '`scripts/task-start PLAN_FILE N`',
+    replace: '`bash scripts/task-start PLAN_FILE N`'
   },
   {
     name: 'executing-plans: invoke task-done through bash',
     file: 'executing-plans/SKILL.md',
-    find: 'Run this skill\'s `scripts/task-done PLAN_FILE N BASE -- <test command>`',
-    replace: 'Run this skill\'s `bash scripts/task-done PLAN_FILE N BASE -- <test command>`'
+    find: '`scripts/task-done PLAN_FILE N BASE -- <test command>`',
+    replace: '`bash scripts/task-done PLAN_FILE N BASE -- <test command>`'
   },
   {
     name: 'executing-plans: invoke review-package through bash',
     file: 'executing-plans/SKILL.md',
-    find: 'Run `../subagent-driven-development/scripts/review-package PLAN_FILE MERGE_BASE HEAD`',
-    replace: 'Run `bash ../subagent-driven-development/scripts/review-package PLAN_FILE MERGE_BASE HEAD`'
+    find: '`../subagent-driven-development/scripts/review-package PLAN_FILE MERGE_BASE HEAD`',
+    replace: '`bash ../subagent-driven-development/scripts/review-package PLAN_FILE MERGE_BASE HEAD`'
   },
   {
     name: 'executing-plans: task-start calls task-brief through bash',
@@ -196,6 +201,24 @@ const TRANSFORMS = [
       DSH_HOME + "/skills/` (user level, discovered automatically by `skill-filesystem`), the project `.dsh/skills/` / " +
       '`.agents/skills/` roots, or — for packaged skills — the `skills/` directory inside a plugin bundle like this ' +
       'one. See [dsh-tools.md](../using-superpowers/references/dsh-tools.md) for the full mechanism.'
+  },
+  // NOTE: up to v7.0.0 `subagent-driven-development/SKILL.md` carried a hook
+  // dialogue naming `~/.config/superpowers/hooks/`, which this port rewrote to
+  // the DSH home. v7.0.1 removed that example when it moved its long sections
+  // into `references/`, so the transform is gone rather than retargeted. Re-add
+  // it (and a `references/…` file anchor) if a future release brings a
+  // superpowers-specific path back into that skill.
+  {
+    // v7.0.1 moved this doc out of the skill root into `references/`, which made
+    // it part of the shipped tree. Its scenario fixtures all tell the agent to
+    // look in Claude Code's personal skills directory; on DSH that path is wrong,
+    // and the fixture is useless if the agent probes a directory that is not
+    // there. Every occurrence is the same phrase, hence `sweep`.
+    name: 'writing-skills: test scenarios probe the DSH skills directory',
+    file: 'writing-skills/references/CLAUDE_MD_TESTING.md',
+    find: '~/.claude/skills/',
+    replace: DSH_HOME + '/skills/',
+    sweep: true
   },
   {
     name: 'diagnosing-superpowers: case workspace lives under the DSH home',
@@ -281,12 +304,12 @@ function applyTransforms(rel, text, applied) {
     if (t.file !== rel) continue
     if (t.find === t.replace) continue
     const count = text.split(t.find).length - 1
-    if (count === 0) {
-      missedAnchors.push(`${rel} for "${t.name}"\n    find: ${JSON.stringify(t.find.slice(0, 160))}`)
-      continue
-    }
-    if (count > 1) fail(`anchor matched ${count} times in ${rel} for "${t.name}"`)
-    text = text.replace(t.find, t.replace)
+    if (count === 0) fail(`anchor missing in ${rel} for "${t.name}"\n  find: ${JSON.stringify(t.find.slice(0, 120))}`)
+    // `sweep` transforms rewrite every occurrence of a phrase that legitimately
+    // repeats (prompt fixtures, variant docs); the rest must match exactly once
+    // so a moved anchor is caught rather than silently half-rewritten.
+    if (count > 1 && !t.sweep) fail(`anchor matched ${count} times in ${rel} for "${t.name}"`)
+    text = t.sweep ? text.replaceAll(t.find, t.replace) : text.replace(t.find, t.replace)
     applied.add(t.name)
   }
   return text

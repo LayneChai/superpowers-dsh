@@ -35,10 +35,10 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Trusted Publishing 需要较新的 npm（OIDC 交换由 CLI 自己完成）
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           registry-url: https://registry.npmjs.org/
@@ -64,4 +64,65 @@ jobs:
           node scripts/check-dsh-compat.mjs
 
       - name: Publish
-        run: npm publish --access public --provenance
+        run: |
+          set -o pipefail
+          PKG=$(node -p "require('./package.json').name")
+          V=$(node -p "require('./package.json').version")
+          echo "npm: $(npm --version)  node: $(node --version)"
+          echo "registry: $(npm config get registry)"
+          echo "package: $PKG@$V"
+
+          if npm publish --access public --provenance --loglevel verbose >/tmp/publish.log 2>&1; then
+            echo "npm publish exited 0"
+            tail -n 25 /tmp/publish.log
+            exit 0
+          fi
+
+          echo "npm publish exited non-zero"
+
+          # Re-pushing an existing tag must not paint the repo red if the
+          # version that tag names is already the one on the registry — that is
+          # the state the tag is asking for, already achieved. Decide this
+          # before emitting diagnostics so a satisfied run carries no
+          # failure annotations.
+          if grep -q 'cannot publish over the previously published versions' /tmp/publish.log \
+             && [ "$(npm view "$PKG@$V" version 2>/dev/null)" = "$V" ]; then
+            echo "::warning::$PKG@$V is already on the registry; nothing to publish"
+            exit 0
+          fi
+
+          # Real failure: npm's own error block first, then a tail as fallback.
+          grep -E 'npm (error|ERR)|E4[0-9][0-9]|ENEEDAUTH|EOTP|403|401|404|provenance|OIDC|otp' /tmp/publish.log \
+            | head -n 40 | cut -c1-300 | while IFS= read -r line; do
+                echo "::error::npm-error: $line"
+              done
+          tail -n 25 /tmp/publish.log | cut -c1-300 | while IFS= read -r line; do
+            echo "::error::npm-tail: $line"
+          done
+          exit 1
+
+      # Best-effort confirmation. `npm publish` exiting 0 is the authoritative
+      # signal: the registry accepted the version. What is NOT reliable is when
+      # it becomes readable — npm's CDN lagged past 90s on the v0.5.0 run, so a
+      # hard failure here reported a perfectly good publish as broken. Poll
+      # longer, then warn instead of failing. Only a non-zero `npm publish`
+      # fails this job.
+      - name: Confirm the version is on the registry
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          PKG=$(node -p "require('./package.json').name")
+          V="${GITHUB_REF_NAME#v}"
+          echo "checking registry for $PKG@$V"
+          for i in $(seq 1 12); do
+            FOUND=$(npm view "$PKG@$V" version 2>/dev/null || true)
+            if [ "$FOUND" = "$V" ]; then
+              echo "OK: $PKG@$V is published"
+              exit 0
+            fi
+            echo "not visible yet (attempt $i/12), waiting 15s"
+            sleep 15
+          done
+          echo "::warning::not visible on the registry yet: $PKG@$V"
+          echo "::warning::npm publish exited 0, so the registry accepted it -- CDN propagation is the likely cause."
+          echo "::warning::verify with: npm view $PKG@$V version (before assuming the release failed)"
+          exit 0
