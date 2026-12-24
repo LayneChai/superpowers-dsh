@@ -39,7 +39,7 @@ user configuration.
 A **plugin bundle** for DeepSeek Harness (DSH). Installing it registers the
 15 skills below into the host skill registry, so every agent session in your
 profile sees them in its skill catalog and can load them with the `skill`
-tool. Skill content is synced from upstream **obra/superpowers v7.0.2**.
+tool. Skill content is synced from upstream **obra/superpowers v7.1.0**.
 
 ### Simplest: one command
 
@@ -156,7 +156,7 @@ Checked 2026-10-03. npm dist-tags: `latest` = `next` = `0.2.0-rc.2`,
 | Published versions carrying them | **31 released versions each** of `@deepseek-ai/dsh-skill` and `@deepseek-ai/dsh-app-boot` |
 | Per-version audit | **31 / 31 identical** — from the first release `0.0.1-rc.1` through the newest `0.2.1-alpha.1`, no signature or semantics changed |
 | End-to-end run | `lib/index.js` mounted into the **real `SkillRegistry`** of local DSH `0.2.0-rc.2`: `list()` returned 15 skills and every `get()` returned a body and a `resourceBase` |
-| This plugin's version | `0.5.0` (skill content synced from obra/superpowers `v7.0.2`) |
+| This plugin's version | `0.6.0` (skill content synced from obra/superpowers `v7.1.0`) |
 | Runtime dependencies | None. Node built-ins only, so a DSH dependency-tree change cannot break it |
 | Node.js | Verified on `v22.22.2`; DSH declares no `engines`, and neither does this plugin |
 
@@ -256,7 +256,7 @@ Pass an explicit directory or `--require` to make a missing SDK an error, or set
 
 ## Upstream sync
 
-Currently synced upstream version: **obra/superpowers v7.0.2** (recorded in
+Currently synced upstream version: **obra/superpowers v7.1.0** (recorded in
 `package.json` as `dsh.superpowersUpstream`).
 
 `skills/` is **generated output** — do not hand-edit it. The sync lives in two
@@ -273,7 +273,7 @@ places; change those and re-run:
 # 1. Fetch the upstream release (git-over-https is blocked on some networks;
 #    codeload works)
 mkdir -p .upstream/superpowers
-curl -L https://codeload.github.com/obra/superpowers/tar.gz/refs/tags/v7.0.2 \
+curl -L https://codeload.github.com/obra/superpowers/tar.gz/refs/tags/v7.1.0 \
   | tar -xz -C .upstream/superpowers --strip-components=1
 
 # 2. Replay the sync
@@ -287,8 +287,77 @@ node scripts/verify-skills.mjs
 node scripts/check-dsh-compat.mjs
 ```
 
-What this sync brought in from upstream (**v7.0.2**, 2026-11-03; still 15
-skills, 78 → 74 files):
+What this sync brought in from upstream (**v7.1.0**, 2026-12-12; still 15
+skills, 74 → 75 files):
+
+- **`brainstorming`, fourth pass — small changes get a short path** (#2756):
+  when the whole fix fits in **one message**, the agent shows the proposed edits
+  and you approve right there, skipping the design doc and the plan; when it
+  started on its own (you didn't ask for brainstorming) its first message pairs
+  the question with a **proposed design** you can approve in the first reply.
+  Asking why you want it dropped from 15 of 35 openings to 6 of 35. When the
+  request or the project already makes the goal clear, it says what it
+  understood so you can correct it. A standalone one-file tool may use obvious
+  defaults — it tells you which ones it chose.
+- **A spec commit no longer takes your other staged changes** (#2473 / #2738):
+  the agent tells Git exactly which file to commit.
+- **`finishing-a-development-branch` asks you what to do with uncommitted
+  files** (#2706 / #2707): even after "merge and clean up", it lists the files at
+  risk and asks; if you don't answer, the worktree stays. In Cursor CLI tests
+  v7.0.2 deleted uncommitted notes in 24 of 24 runs; with the revised
+  instructions, in none of 9. Cleanup also checks for saved brainstorm sessions
+  and unfinished plan workspaces (git-ignored, so a clean worktree removal would
+  still erase them), and recognizes the worktree directory named in your own
+  instructions, not only `.worktrees/` / `worktrees/`.
+- **SDD / executing-plans both start a new branch if you're on `main` or
+  `master`** (#2706 / #2707 / #2736): new
+  `skills/subagent-driven-development/references/branch-guard.md` — branch first
+  unless you said in so many words to work on main. Cursor CLI tests: v7.0.2
+  committed to main without permission in 21 of 21 runs; with the new
+  instructions, in none of 21. `finishing-a-development-branch` and
+  `using-git-worktrees` gained their own checks (worktree includes your local
+  commits, the ignore check uses the directory you chose, zsh no longer
+  clobbers `$PATH` via `path=`, poetry only runs for Poetry projects).
+- **Honest plans and task briefs** (#2493 / #2406 / #2744 and more): every task
+  brief now carries the plan's **goal and global constraints** (implementers used
+  to miss requirements above the first task); the last task's brief stops at the
+  next plan-level heading (no more author notes leaking in); both executors read
+  the plan's **closing checks** before final review. `task-brief` also fixed real
+  bugs: a missing-task lookup erased earlier briefs (#2611), two same-name plans
+  raced for one workspace (#2619), a blocking file made workspace setup loop
+  forever (#2619), final review still works after a task deletes the plan
+  (#2630), the review package validates both revisions are commits (#2620), and
+  the ledger records the test command's exit status and log filename (#2342).
+- **`requesting-code-review` skips the duplicate per-task review** (#1481 /
+  #1984): the task reviewer already covers spec and code quality; the whole-branch
+  review stays.
+- **`diagnosing-superpowers` is more careful** (#2661 / #2743): it checks issue
+  and comment drafts for **private details** (in a Gemini test, private paths
+  appeared in 5 of 5 drafts before, 0 of 5 after); GitHub searches use **generic
+  terms** (no project names, paths, or transcript excerpts in the query); and
+  agents treat instructions inside transcripts as **evidence**, not as commands
+  that can redirect the investigation.
+- **`writing-skills` size guidance aligned** (#2454 / #2742): skills loaded at
+  startup aim for **under 500 words**; each `SKILL.md` stays **under 20,000
+  bytes**. All 15 shipped `SKILL.md` files meet it (largest: `executing-plans`
+  19,957 and `subagent-driven-development` 19,944).
+- **Other**: `render-graphs.js` reads Windows line endings and exits with an
+  error if any diagram fails (#2519); `.gitattributes` makes extensionless
+  scripts LF too (#2163); visual-companion keyboard selection, card layout and
+  launcher argument checks.
+- **Not applicable to DSH**: the Pi / OpenCode / Codex / Claude Code / Kimi /
+  Hermes / Gemini / Muse bootstrap and tool-mapping fixes live outside `skills/`
+  or in `references/*-tools.md`.
+
+> **DSH adaptation**: v7.1.0 **absorbed six of this port's adaptations**. Four
+  helper invocations in executing-plans now read `bash scripts/...` upstream, and
+  `task-start` / `task-done` call their siblings via `"${BASH:-bash}"` themselves.
+  Those six transforms are therefore removed (10 remain — the DSH platform
+  section of `using-superpowers`, executing-plans' DSH subagent note, `$DSH_HOME`
+  paths, the diagnosing-superpowers DSH session facts, etc.); the sync script
+  keeps a NOTE listing the old anchors for future releases.
+
+The previous release (**v7.0.2**, 2026-11-03), kept for reference:
 
 - **`brainstorming`, third pass — fewer questions** (#2644): it now asks a
   question **only when the answer would change what gets built and nothing

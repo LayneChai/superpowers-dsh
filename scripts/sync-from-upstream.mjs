@@ -153,52 +153,21 @@ const TRANSFORMS = [
       '  must stay in one context. Never fabricate a dispatch.'
     ].join('\n')
   },
-  // Helper invocations are anchored on the backticked command only, never the
-  // prose around it: upstream rewords that prose every release (v7.0.2 turned
-  // "from this skill's directory" into "by its absolute path, from the working
-  // tree you're executing in", which broke a prose-bearing anchor). DSH needs
-  // the `bash` prefix because Windows has no Unix executable bit, and because
-  // package extractors strip it even on POSIX.
-  {
-    name: 'executing-plans: invoke sdd-workspace through bash',
-    file: 'executing-plans/SKILL.md',
-    find: '`../subagent-driven-development/scripts/sdd-workspace PLAN_FILE`',
-    replace: '`bash ../subagent-driven-development/scripts/sdd-workspace PLAN_FILE`'
-  },
-  {
-    name: 'executing-plans: invoke task-start through bash',
-    file: 'executing-plans/SKILL.md',
-    find: '`scripts/task-start PLAN_FILE N`',
-    replace: '`bash scripts/task-start PLAN_FILE N`'
-  },
-  {
-    name: 'executing-plans: invoke task-done through bash',
-    file: 'executing-plans/SKILL.md',
-    find: '`scripts/task-done PLAN_FILE N BASE -- <test command>`',
-    replace: '`bash scripts/task-done PLAN_FILE N BASE -- <test command>`'
-  },
-  {
-    name: 'executing-plans: invoke review-package through bash',
-    file: 'executing-plans/SKILL.md',
-    find: '`../subagent-driven-development/scripts/review-package PLAN_FILE MERGE_BASE HEAD`',
-    replace: '`bash ../subagent-driven-development/scripts/review-package PLAN_FILE MERGE_BASE HEAD`'
-  },
-  {
-    name: 'executing-plans: task-start calls task-brief through bash',
-    file: 'executing-plans/scripts/task-start',
-    find: 'out=$("$sdd/task-brief" "$plan" "$n")',
-    replace: 'out=$("${BASH:-bash}" "$sdd/task-brief" "$plan" "$n")'
-  },
-  {
-    name: 'executing-plans: task-done calls sdd-workspace through bash',
-    file: 'executing-plans/scripts/task-done',
-    find: 'dir=$("$sdd/sdd-workspace" "$plan")',
-    replace: 'dir=$("${BASH:-bash}" "$sdd/sdd-workspace" "$plan")'
-  },
+  // NOTE (v7.1.0): upstream adopted these DSH adaptations itself. The skill
+  // prose now invokes every helper as `bash scripts/...` and every helper calls
+  // its siblings as `"${BASH:-bash}" "$sdd/..."`, so the six transforms that
+  // used to add the `bash` prefix are gone rather than kept as no-op asserts.
+  // If a future release regresses, re-add them — the anchors were, for the
+  // record:
+  //   executing-plans/SKILL.md: `../subagent-driven-development/scripts/sdd-workspace PLAN_FILE`,
+  //     `scripts/task-start PLAN_FILE N`, `scripts/task-done PLAN_FILE N BASE -- <test command>`,
+  //     `../subagent-driven-development/scripts/review-package PLAN_FILE MERGE_BASE HEAD`
+  //   executing-plans/scripts/task-start: out=$("$sdd/task-brief" "$plan" "$n")
+  //   executing-plans/scripts/task-done: dir=$("$sdd/sdd-workspace" "$plan")
   {
     name: 'writing-skills: DSH skills directory replaces the cross-harness paths',
     file: 'writing-skills/SKILL.md',
-    find: "**Personal skills live in your runtime's skills directory** (`~/.claude/skills/` on Claude Code) — see [codex-tools.md](../using-superpowers/references/codex-tools.md) or [gemini-tools.md](../using-superpowers/references/gemini-tools.md) for the path on those runtimes. Codex, Copilot CLI, and Gemini CLI all also recognize `~/.agents/skills/` as a cross-runtime alias.",
+    find: "**Personal skills live in your runtime's skills directory** (`~/.claude/skills/` on Claude Code) — see [gemini-tools.md](../using-superpowers/references/gemini-tools.md) for the path on Gemini CLI. Codex, Copilot CLI, and Gemini CLI all also recognize `~/.agents/skills/` as a cross-runtime alias.",
     replace: "**Personal skills live in your runtime's skills directory**: on the DeepSeek Harness, that is `" +
       DSH_HOME + "/skills/` (user level, discovered automatically by `skill-filesystem`), the project `.dsh/skills/` / " +
       '`.agents/skills/` roots, or — for packaged skills — the `skills/` directory inside a plugin bundle like this ' +
